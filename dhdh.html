@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(160deg, #7dd8ff 0%, #a5b8ff 40%, #6ee7c9 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .wrap { width: 100%; max-width: 480px; }
+  .label {
+    text-align: center;
+    letter-spacing: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #234;
+    opacity: 0.7;
+    margin-bottom: 8px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 32px;
+    color: #1b2a4a;
+    margin-bottom: 24px;
+    font-weight: 800;
+  }
+  .card {
+    background: rgba(255,255,255,0.35);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-radius: 24px;
+    border: 1px solid rgba(255,255,255,0.5);
+    padding: 20px;
+    box-shadow: 0 8px 32px rgba(31,38,135,0.15);
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    background: rgba(255,255,255,0.5);
+    border-radius: 16px;
+    padding: 6px;
+  }
+  input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 12px;
+    font-size: 15px;
+    outline: none;
+    color: #1b2a4a;
+    min-width: 0;
+  }
+  button {
+    border: none;
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    color: white;
+    background: linear-gradient(135deg, #4facfe 0%, #7367f0 100%);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .hint {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #2a3a5c;
+    opacity: 0.75;
+    line-height: 1.4;
+  }
+  .divider {
+    height: 1px;
+    background: rgba(0,0,0,0.08);
+    margin: 18px 0;
+  }
+  .result { display: none; }
+  .result.show { display: block; }
+  .preview-img {
+    width: 100%;
+    border-radius: 14px;
+    display: block;
+    margin-bottom: 12px;
+    max-height: 220px;
+    object-fit: cover;
+    background: #dde;
+  }
+  .preview-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #1b2a4a;
+    margin-bottom: 6px;
+  }
+  .preview-desc {
+    font-size: 14px;
+    color: #34435f;
+    line-height: 1.4;
+    margin-bottom: 8px;
+  }
+  .preview-url {
+    font-size: 12px;
+    color: #4b5f8a;
+    word-break: break-all;
+  }
+  .error {
+    display: none;
+    margin-top: 16px;
+    padding: 14px;
+    background: rgba(255,80,80,0.12);
+    border-radius: 14px;
+    color: #8a2020;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .error.show { display: block; }
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 20px;
+    color: #234;
+    font-size: 14px;
+  }
+  .loading.show { display: block; }
+  .spinner {
+    width: 28px; height: 28px;
+    border: 3px solid rgba(30,50,90,0.2);
+    border-top-color: #4facfe;
+    border-radius: 50%;
+    margin: 0 auto 10px;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .footer {
+    text-align: center;
+    margin-top: 18px;
+    font-size: 12px;
+    color: #2a3a5c;
+    opacity: 0.6;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="label">LINK PREVIEW</div>
+  <h1>See before you click</h1>
+  <div class="card">
+    <div class="input-row">
+      <input id="urlInput" type="text" placeholder="Paste a link, e.g. nytimes.com" />
+      <button id="goBtn">Preview</button>
+    </div>
+    <div class="hint">Paste any link to pull its title, image and description.</div>
+
+    <div class="loading" id="loading">
+      <div class="spinner"></div>
+      Fetching preview...
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <div class="result" id="result">
+      <div class="divider"></div>
+      <img class="preview-img" id="pImg" />
+      <div class="preview-title" id="pTitle"></div>
+      <div class="preview-desc" id="pDesc"></div>
+      <div class="preview-url" id="pUrl"></div>
+    </div>
+  </div>
+  <div class="footer">Powered by the Microlink API</div>
+</div>
+
+<script>
+const input = document.getElementById('urlInput');
+const btn = document.getElementById('goBtn');
+const loading = document.getElementById('loading');
+const errorEl = document.getElementById('error');
+const result = document.getElementById('result');
+
+function normalizeUrl(raw) {
+  let u = raw.trim();
+  if (!u) return null;
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try {
+    new URL(u);
+    return u;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function fetchPreview() {
+  const url = normalizeUrl(input.value);
+  errorEl.classList.remove('show');
+  result.classList.remove('show');
+
+  if (!url) {
+    errorEl.textContent = "That doesn't look like a valid URL. Try something like example.com";
+    errorEl.classList.add('show');
+    return;
+  }
+
+  loading.classList.add('show');
+  btn.disabled = true;
+
+  try {
+    const apiUrl = 'https://api.microlink.io/?url=' + encodeURIComponent(url);
+    const res = await fetch(apiUrl);
+    const data = await res.json();
+
+    loading.classList.remove('show');
+    btn.disabled = false;
+
+    if (data.status !== 'success') {
+      errorEl.textContent = "Couldn't load a preview for that link. Double-check the URL and try again.";
+      errorEl.classList.add('show');
+      return;
+    }
+
+    const d = data.data;
+    const img = d.image && d.image.url ? d.image.url : (d.logo && d.logo.url ? d.logo.url : '');
+
+    document.getElementById('pImg').src = img;
+    document.getElementById('pImg').style.display = img ? 'block' : 'none';
+    document.getElementById('pTitle').textContent = d.title || url;
+    document.getElementById('pDesc').textContent = d.description || '';
+    document.getElementById('pUrl').textContent = d.url || url;
+
+    result.classList.add('show');
+  } catch (e) {
+    loading.classList.remove('show');
+    btn.disabled = false;
+    errorEl.textContent = "Something went wrong fetching that preview. Please try again.";
+    errorEl.classList.add('show');
+  }
+}
+
+btn.addEventListener('click', fetchPreview);
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') fetchPreview();
+});
+</script>
+</body>
+</html>
